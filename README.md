@@ -37,7 +37,7 @@ To deploy, import the repository in Vercel and leave **Root Directory** at the r
 
 Limits to know about:
 
-- **Data resets.** Containers can only write to `/tmp`, which is cleared when an instance stops (after about 5 idle minutes in production). Wells, runs and uploads are lost then, and the demo can be rebuilt from the tree.
+- **Data resets.** Containers can only write to `/tmp`, which is cleared when an instance stops (after about 5 idle minutes in production). Wells, runs and uploads are lost then. Every instance starts from the five-well demo field, which is built into the image at deploy time, so the site never opens empty and the demo's well and scenario IDs stay the same across restarts. Links that name a scenario or run created later stop working once the instance resets.
 - **Uploads are capped at 4.5 MB** per request, the Vercel limit, instead of the local 64 MB.
 - **Requests stop after 300 s** on Hobby (up to 800 s on Pro). Long CRM fits can hit this.
 - The Container runtime is in Beta.

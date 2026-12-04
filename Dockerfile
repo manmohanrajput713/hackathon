@@ -32,9 +32,12 @@ COPY deploy/start.sh /app/start.sh
 ENV FIELD_PYTHON=python \
     FIELD_PIPELINES=/app/pipelines \
     PYTHONUNBUFFERED=1
-# Precompute the offline replay inputs (crm.json, pump.json, curves.json) into the image.
+# Precompute the offline replay inputs (crm.json, pump.json, curves.json) into the image, and build the five-well
+# demo field into the seed database. /tmp is wiped whenever an instance stops, so without this every fresh instance
+# starts empty; with it each instance (and every restart) opens on the same demo, with stable well and scenario IDs.
 RUN FIELD_RUNTIME=/app/runtime-seed python models/prepare.py \
-    && FIELD_RUNTIME=/app/runtime-seed python models/curves.py
+    && FIELD_RUNTIME=/app/runtime-seed python models/curves.py \
+    && echo '{}' | FIELD_RUNTIME=/app/runtime-seed python models/api.py demo.create
 
 ENV FIELD_RUNTIME=/tmp/runtime \
     MPLCONFIGDIR=/tmp/matplotlib \
