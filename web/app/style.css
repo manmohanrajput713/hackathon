@@ -376,7 +376,6 @@ text.sym{font:700 10px "Segoe UI",sans-serif;fill:#fff;pointer-events:none}
 .trayItem{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-top:1px solid var(--grid)}
 .canvasLegend{left:14px;bottom:14px;right:auto;max-width:calc(100% - 28px);display:flex;gap:4px 16px;align-items:center;flex-wrap:wrap;padding:4px 12px;font-size:12px;color:var(--ink2)}
 .canvasLegend>span{display:flex;align-items:center;gap:2px}
-.canvasLegend .legendHint{color:var(--muted);padding-left:12px;border-left:1px solid var(--line)}
 .ctxMenu{position:absolute;z-index:10;min-width:220px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadowLg);padding:4px;display:grid}
 .ctxMenu button{background:none;border:0;color:var(--ink);justify-content:flex-start;padding:7px 10px;border-radius:6px;font-weight:450}
 .ctxMenu button:hover:not(:disabled){background:var(--sunk)}
@@ -427,7 +426,6 @@ table.grid .rowNo{width:42px;text-align:right;color:var(--faint);padding:4px 6px
   .row2{grid-template-columns:minmax(0,1fr)}
   .mapHeader{right:14px}
   .tray{top:auto;bottom:64px;right:14px;max-height:30%}
-  .canvasLegend .legendHint{display:none}
 }
 .scrim{position:fixed;inset:var(--top) 0 0 0;background:rgba(12,28,24,.35);z-index:55}
 
@@ -501,7 +499,8 @@ section.flat{box-shadow:var(--e1)}
 .sym3d{filter:drop-shadow(0 2px 1.5px rgba(10,40,28,.35));transform-box:fill-box;transform-origin:center;transition:transform .15s}
 .wellNode:hover .sym3d{transform:scale(1.14) translateY(-1px)}
 .mapHeader,.tray,.canvasLegend{background:rgba(255,255,255,.82);-webkit-backdrop-filter:blur(10px) saturate(1.2);backdrop-filter:blur(10px) saturate(1.2);border-color:rgba(226,232,229,.9);box-shadow:var(--e3)}
-.mapHeader{display:flex;align-items:center;gap:16px}
+.mapHeader{display:grid;gap:8px;padding:10px 12px 9px 14px}
+.mapHeadRow{display:flex;align-items:center;gap:16px}
 .mapTitle{display:grid;line-height:1.35}
 .mapTitle b{font-size:14px;font-weight:650}
 .mapTitle span{font-size:12px;color:var(--muted)}
@@ -565,9 +564,63 @@ section.flat{box-shadow:var(--e1)}
 .viewCtl button[aria-pressed=true]{background-color:var(--accentSoft);border-color:var(--accentLine);color:var(--accent)}
 .canvasWrap.is3d .soil.top{fill-opacity:.62}
 @media(prefers-reduced-motion:reduce){.pipeFlow,.channelFlow{animation:none}}
-@media(max-width:600px){.canvasWrap.is3d .canvasLegend{max-width:calc(100% - 28px)}.viewCtl{bottom:auto;top:92px}.mapHeader{gap:10px}}
+@media(max-width:600px){.canvasWrap.is3d .canvasLegend{max-width:calc(100% - 28px)}.viewCtl{bottom:auto;top:118px}}
 
 @media(prefers-reduced-motion:reduce){
   .panelOverlay .panel,.panelBody section{animation:none}
   .card,.metrics>div,.demoCard{transform:none;transition:none}
 }
+
+/* ---------- Map chrome: header with live hint, one-row legend, matching view toolbar ---------- */
+.mapHeader{min-width:300px;max-width:min(420px,calc(100% - 28px))}
+.mapHint{width:0;min-width:100%;font-size:11.5px;line-height:1.4;color:var(--muted);padding-top:7px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.mapHint.coords{color:var(--ink2);font-weight:600}
+.mapHint.placing{color:var(--warn);font-weight:600}
+.canvasLegend{flex-wrap:nowrap;gap:14px;min-height:42px;padding:0 14px;white-space:nowrap;overflow:hidden}
+.canvasLegend>span{gap:5px}
+.canvasWrap.is3d .canvasLegend{max-width:calc(100% - 310px)}
+.viewCtl{align-items:center;gap:2px;min-height:42px;padding:4px}
+.viewCtl .viewBtn{background:transparent;background-image:none;border:1px solid transparent;color:var(--ink2);box-shadow:none;padding:5px 11px;font-size:13px;font-weight:550;border-radius:7px;transform:none}
+.viewCtl .viewBtn:hover:not(:disabled){background:var(--sunk);border-color:transparent;box-shadow:none;transform:none}
+.viewCtl .viewBtn:active:not(:disabled){background:var(--line);box-shadow:none;transform:none}
+.viewCtl .viewBtn[aria-pressed=true]{background:var(--accentSoft);border-color:var(--accentLine);color:var(--accent)}
+.viewCtl .viewBtn[aria-pressed=false]{color:var(--muted)}
+.viewSep{width:1px;align-self:stretch;margin:5px 4px;background:var(--line)}
+@media(max-width:1100px){.canvasLegend .waterKey{display:none}}
+
+/* 3D well labels: a frosted pill with the name and, while the flow is shown, the share of injected water it receives */
+.wellTagBg{fill:rgba(255,255,255,.93);stroke:rgba(20,33,29,.16);stroke-width:1;filter:drop-shadow(0 1px 1.5px rgba(10,40,28,.2)) drop-shadow(0 4px 8px rgba(10,40,28,.1))}
+.wellTag:hover .wellTagBg{stroke:rgba(20,33,29,.4)}
+.wellTag.sel .wellTagBg{stroke:#c27b2c;stroke-width:1.6}
+.wellTagName{font:600 12px "Segoe UI",sans-serif;fill:#14211d;pointer-events:none}
+.wellTagShare{font:700 11px "Segoe UI",sans-serif;fill:#fff;pointer-events:none;font-variant-numeric:tabular-nums}
+.wellLeader{stroke:rgba(20,33,29,.45);stroke-width:1.2;stroke-dasharray:2 2.5}
+
+/* Inspector with no well selected: quick picks and the field at a glance */
+.emptyHead{display:flex;gap:12px;align-items:flex-start}
+.emptyIcon{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--accentSoft);color:var(--accent);box-shadow:inset 0 0 0 1px rgba(12,110,76,.12)}
+.emptyHead p{margin-top:2px}
+.wellChips{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--grid)}
+.inspector .wellChip{background:var(--panel);background-image:none;border:1px solid var(--line2);color:var(--ink);padding:4px 10px 4px 8px;border-radius:999px;font-size:12.5px;font-weight:550;gap:6px;box-shadow:none;transform:none}
+.inspector .wellChip:hover:not(:disabled){background:var(--accentSoft);border-color:var(--accentLine);color:var(--accent);box-shadow:none;transform:none}
+.glance{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:4px}
+.glance>div{background:var(--soft);border:1px solid var(--grid);border-radius:8px;padding:8px 10px;display:grid;font-variant-numeric:tabular-nums}
+.glance strong{font-size:20px;font-weight:650;letter-spacing:-.02em;line-height:1.2}
+.glance small{font-size:11.5px}
+.glance .alert{background:#fff1e8;border-color:#f6d3bd}.glance .alert strong{color:#b4461a}
+.glance .warn{background:var(--warnSoft);border-color:#f0d9a8}.glance .warn strong{color:var(--warn)}
+.recentRuns{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.inspector .runLink{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;background:none;background-image:none;border:0;box-shadow:none;transform:none;color:var(--ink);text-align:left;padding:6px 6px;border-radius:7px;font-weight:450;white-space:normal}
+.inspector .runLink:hover:not(:disabled){background:var(--sunk);box-shadow:none;transform:none}
+.runLink .runText{display:grid;min-width:0;flex:1;font-size:13px}
+.runLink .runText small{font-size:11.5px}
+
+/* Results: tidy filter grid and run rows */
+.runList .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.runList .filters select{width:100%}
+.runList .filters select:first-child{grid-column:1/-1}
+.runList .toolbar{padding-bottom:10px;border-bottom:1px solid var(--grid)}
+.runs li{padding:2px 6px;border:1px solid transparent}
+.runs li:hover{background:var(--soft)}
+.runs li.on{border-color:var(--accentLine)}
+.runs .runIcon{font-size:13px;width:14px}

@@ -61,8 +61,10 @@ export function FieldCanvas() {
   let [x0, x1, y0, y1] = placed.length ? [Math.min(...placed.map(w => w.easting)), Math.max(...placed.map(w => w.easting)), Math.min(...placed.map(w => w.northing)), Math.max(...placed.map(w => w.northing))] : [0, 6000, 0, 6000];
   const span = Math.max(x1 - x0, y1 - y0, placed.length > 1 ? 1 : 6000) * 1.3;
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  const scale = Math.min(size.w, size.h) / span;
-  const wx0 = cx - size.w / 2 / scale, wy1 = cy + size.h / 2 / scale;
+  // Keep the wells clear of the floating header (top) and legend (bottom): centre them in the band between.
+  const padT = 104, padB = 68, usable = Math.max(200, size.h - padT - padB);
+  const scale = Math.min(size.w, usable) / span;
+  const wx0 = cx - size.w / 2 / scale, wy1 = cy + (padT + usable / 2) / scale;
   const px = e => (e - wx0) * scale, py = n => (wy1 - n) * scale;
   const toWorld = (sx, sy) => [wx0 + sx / scale, wy1 - sy / scale];
   const step = niceStep(span);
@@ -114,17 +116,22 @@ export function FieldCanvas() {
     items: [['Share of injected water', `${fmt(ch.f * 100, 1)}%`], ch.tau != null && ['Response time τ', fmt(ch.tau, 1)], ['From run', crm.name]].filter(Boolean),
     text: `${fmt(ch.f * 100, 1)}% of ${ch.inj.name}'s injected water reaches ${ch.prod.name}${ch.main ? `: the main channel from ${ch.inj.name}` : ''}. Thicker, darker and faster streaks carry more water.`,
     links: [['Open connectivity', () => go('crm', 'connectivity', {run: crm.id})]]});
+  const hint = cursor ? `E ${fmt(cursor[0], 0)} · N ${fmt(cursor[1], 0)}` : placing ? `Click the map to place ${placing.name}`
+    : is3d ? 'Drag to rotate · scroll to zoom · right-click a well' : edit ? 'Click empty space to add a well · right-click a well' : 'Review mode · read only';
   return <div className={'canvasWrap' + (placing ? ' placing' : '') + (is3d ? ' is3d' : '')} ref={box} onContextMenu={e => e.preventDefault()}>
     <SymbolDefs/>
     <div className="mapHeader">
-      <div className="mapTitle">
-        <b>{field || 'No field'}</b>
-        <span>{counts.producers} producer{counts.producers === 1 ? '' : 's'} · {counts.injectors} injector{counts.injectors === 1 ? '' : 's'}{unplaced.length ? ` · ${unplaced.length} not placed` : ''}</span>
+      <div className="mapHeadRow">
+        <div className="mapTitle">
+          <b>{field || 'No field'}</b>
+          <span>{counts.producers} producer{counts.producers === 1 ? '' : 's'} · {counts.injectors} injector{counts.injectors === 1 ? '' : 's'}{unplaced.length ? ` · ${unplaced.length} not placed` : ''}</span>
+        </div>
+        <div className="seg" role="group" aria-label="Map view">
+          <button aria-pressed={!is3d} onClick={() => setView('2d')}>Map</button>
+          <button aria-pressed={is3d} onClick={() => setView('3d')}>3D</button>
+        </div>
       </div>
-      <div className="seg" role="group" aria-label="Map view">
-        <button aria-pressed={!is3d} onClick={() => setView('2d')}>Map</button>
-        <button aria-pressed={is3d} onClick={() => setView('3d')}>3D</button>
-      </div>
+      <div className={'mapHint' + (cursor ? ' coords' : '') + (placing ? ' placing' : '')} aria-live="polite">{hint}</div>
     </div>
     {is3d ? <Field3D wells={placed} size={size} selected={route.well} alertOf={alertOf} viewRef={view3d} flows={flows} showFlow={showFlow} onChannel={channelInfo}
       onSelect={w => { setMenu(null); set({well: w.id}); }} onMenu={wellMenu} onHover={setCursor}
@@ -140,18 +147,19 @@ export function FieldCanvas() {
       {adding && <circle cx={adding.sx} cy={adding.sy} r="8" fill="none" stroke="#c27b2c" strokeWidth="2" strokeDasharray="3 2"/>}
     </svg>}
     {is3d && <div className="viewCtl" role="group" aria-label="3D view">
-      <button className="secondary small" aria-pressed={showFlow} onClick={() => setShowFlow(v => !v)} title="Animate the flow in the wells and the injector-to-producer channels">Flow</button>
-      <button className="secondary small" onClick={() => view3d.current?.top()}>Top</button>
-      <button className="secondary small" onClick={() => view3d.current?.side()}>Side</button>
-      <button className="secondary small" onClick={() => view3d.current?.reset()}>Reset</button>
+      <button className="viewBtn" aria-pressed={showFlow} onClick={() => setShowFlow(v => !v)} title="Animate the flow in the wells and the injector-to-producer channels">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M3 8c3-3 6 3 9 0s6-3 9 0M3 16c3-3 6 3 9 0s6-3 9 0"/></svg>Flow</button>
+      <i className="viewSep" aria-hidden="true"/>
+      <button className="viewBtn" onClick={() => view3d.current?.top()} title="Look straight down">Top</button>
+      <button className="viewBtn" onClick={() => view3d.current?.side()} title="Look from the side">Side</button>
+      <button className="viewBtn" onClick={() => view3d.current?.reset()} title="Back to the default view (or double-click the map)">Reset</button>
     </div>}
     <div className="canvasLegend">
-      <span><svg width="22" height="22"><WellSymbol type="producer" x={11} y={11}/></svg>Producer</span>
-      <span><svg width="30" height="30"><WellSymbol type="esp" x={15} y={15}/></svg>ESP</span>
-      <span><svg width="30" height="30"><WellSymbol type="gas_lift" x={15} y={15}/></svg>Gas lift</span>
-      <span><svg width="22" height="22"><WellSymbol type="injector" x={11} y={11}/></svg>Injector</span>
-      {is3d && showFlow && flows?.channels.length > 0 && <span className="waterKey">Water share<i/>low → high</span>}
-      <span className="legendHint">{cursor ? `E ${fmt(cursor[0], 0)} · N ${fmt(cursor[1], 0)}` : is3d && !placing ? 'Drag to rotate · scroll to zoom · right-click a well for options' : edit ? (placing ? `Click the map to place ${placing.name}` : 'Click empty space to add a well · right-click a well for options') : 'Review mode · read only'}</span>
+      <span><svg width="20" height="20" viewBox="0 0 22 22"><WellSymbol type="producer" x={11} y={11}/></svg>Producer</span>
+      <span><svg width="22" height="22" viewBox="0 0 30 30"><WellSymbol type="esp" x={15} y={15}/></svg>ESP</span>
+      <span><svg width="22" height="22" viewBox="0 0 30 30"><WellSymbol type="gas_lift" x={15} y={15}/></svg>Gas lift</span>
+      <span><svg width="20" height="20" viewBox="0 0 22 22"><WellSymbol type="injector" x={11} y={11}/></svg>Injector</span>
+      {is3d && showFlow && flows?.channels.length > 0 && <span className="waterKey" title="Tube and label colour: share of injected water carried">Water share<i/>low → high</span>}
     </div>
     {unplaced.length > 0 && <div className="tray"><div className="trayTitle">Not on the map<span className="count">{unplaced.length}</span></div>{unplaced.map(w => <div key={w.id} className="trayItem">
       <span>{w.name}</span>{edit && <button className="link small" onClick={() => { setPlacing(w); setMenu(null); }}>{placing?.id === w.id ? 'Click the map…' : 'Place'}</button>}</div>)}</div>}

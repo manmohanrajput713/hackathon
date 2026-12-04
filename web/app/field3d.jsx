@@ -19,6 +19,16 @@ const sum = a => a.reduce((x, y) => x + y, 0);
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 const mix = (a, b, t) => { const A = hex(a), B = hex(b), k = Math.max(0, Math.min(1, t)); return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * k).toString(16).padStart(2, '0')).join(''); };
 
+const LABEL_FONT = '600 12px "Segoe UI", sans-serif', CHIP_FONT = '700 11px "Segoe UI", sans-serif';
+let measureCtx = null;
+/** Rendered width of a label in px (canvas metrics; a per-character estimate where there is no DOM). */
+function textWidth(text, font) {
+  if (typeof document === 'undefined') return text.length * 7;
+  measureCtx ||= document.createElement('canvas').getContext('2d');
+  measureCtx.font = font;
+  return measureCtx.measureText(text).width;
+}
+
 /** Light blue for a little water, dark navy for a lot (t in 0..1). */
 export const waterColor = t => mix('#a8d4f5', '#082a5e', t);
 const OIL = '#8a5a1c', INJ_WATER = '#2f86d6';
@@ -144,6 +154,9 @@ export function Field3D({wells, size, selected, alertOf, onSelect, onMenu, onGro
   for (let g = Math.ceil((cy - half) / gStep) * gStep; g <= cy + half; g += gStep) gridLines.push([P(cx - half, g, 0), P(cx + half, g, 0)]);
   const dStep = niceStep(maxD, 4);
   const ticks = []; for (let d = 0; d <= -baseZ; d += dStep) ticks.push(d);
+  // Seen nearly from above (or with a shallow field) the ticks crowd together: keep only those at least 18 px apart.
+  const shownTicks = ticks.reduce((kept, d) => { const y = P(ex, ey, -d)[1];
+    if (!kept.length || Math.abs(y - P(ex, ey, -kept[kept.length - 1])[1]) >= 18) kept.push(d); return kept; }, []);
 
   const bores = wells.map(w => {
     const D = depth(w), head = P(w.easting, w.northing, 0), toe = P(w.easting, w.northing, -D);
@@ -248,6 +261,27 @@ export function Field3D({wells, size, selected, alertOf, onSelect, onMenu, onGro
     </g>;
   }
 
+  // Well labels: one pill per well (name + share of the field's injected water it receives). Each label tries a few spots
+  // around its symbol and takes the first that clears every symbol and every label already placed; a moved label gets a leader.
+  const wellLabels = (() => {
+    const boxes = bores.map(({top}) => ({x: top[0] - 15, y: top[1] - 15, w: 30, h: 30}));
+    const clear = (x, y, wd, ht) => boxes.every(b => x + wd + 4 < b.x || b.x + b.w + 4 < x || y + ht + 3 < b.y || b.y + b.h + 3 < y);
+    const out = {};
+    const order = [...bores].sort((a, b) => (b.w.id === selected) - (a.w.id === selected) || a.top[1] - b.top[1]);
+    for (const {w, top} of order) {
+      const share = showFlow ? flows?.arriving?.[w.id] : null;
+      const pct = share > 0.005 ? `${Math.round(share * 100)}%` : null;
+      const nameW = textWidth(w.name, LABEL_FONT), chipW = pct ? textWidth(pct, CHIP_FONT) + 24 : 0;
+      const wd = Math.ceil(nameW + 18 + (pct ? chipW + 2 : 0)), ht = 24, side = wd / 2 + 22;
+      const spots = [[0, -32], [side, 0], [-side, 0], [0, -60], [side, -28], [-side, -28], [0, -88]];
+      const [dx, dy] = spots.find(([dx, dy]) => clear(top[0] + dx - wd / 2, top[1] + dy - ht / 2, wd, ht)) || spots[0];
+      const x = top[0] + dx - wd / 2, y = top[1] + dy - ht / 2;
+      boxes.push({x, y, w: wd, h: ht});
+      out[w.id] = {x, y, wd, ht, chipW, pct, share, moved: dx !== 0 || dy !== -32};
+    }
+    return out;
+  })();
+
   const layerLabels = strata.map(L => { const a = P(rx, ry, L.z0), b = P(rx, ry, L.z1); return {L, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, h: Math.abs(b[1] - a[1])}; });
   const dragProps = {onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerLeave: () => onHover?.(null),
     onWheel: e => setCam(v => ({...v, zoom: Math.max(0.6, Math.min(2.6, v.zoom * (e.deltaY > 0 ? 0.92 : 1.08)))})), onDoubleClick: () => flyTo(HOME)};
@@ -286,7 +320,7 @@ export function Field3D({wells, size, selected, alertOf, onSelect, onMenu, onGro
         return <g className="compass"><line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]}/><circle cx={b[0]} cy={b[1]} r="2.5"/><text x={b[0]} y={b[1] - 7} textAnchor="middle" className="t3">N</text></g>; })()}
       <g className="depthScale">
         {(() => { const a = P(ex, ey, 0), b = P(ex, ey, baseZ); return <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]}/>; })()}
-        {ticks.map(d => { const p = P(ex, ey, -d); return <g key={d}><line x1={p[0] - 5} x2={p[0]} y1={p[1]} y2={p[1]}/><text x={p[0] < 70 ? p[0] + 6 : p[0] - 8} y={p[1] + 4} textAnchor={p[0] < 70 ? 'start' : 'end'} className="t3">{d === 0 ? 'Surface' : `${fmt(d, 0)} m`}</text></g>; })}
+        {shownTicks.map(d => { const p = P(ex, ey, -d); return <g key={d}><line x1={p[0] - 5} x2={p[0]} y1={p[1]} y2={p[1]}/><text x={p[0] < 70 ? p[0] + 6 : p[0] - 8} y={p[1] + 4} textAnchor={p[0] < 70 ? 'start' : 'end'} className="t3">{d === 0 ? 'Surface' : `${fmt(d, 0)} m`}</text></g>; })}
       </g>
       {layerLabels.filter(l => l.h > 11).map(({L, x, y}) => <text key={L.name} x={x + 10} y={y + 4} className={'t3 layerName' + (L.res ? ' res' : '')}>{L.name}{L.res === 'oil' ? ` · ${fmt(-L.z0, 0)} m` : ''}</text>)}
     </svg>
@@ -331,10 +365,24 @@ export function Field3D({wells, size, selected, alertOf, onSelect, onMenu, onGro
           <rect x={head[0] - 6} y={head[1] - 5} width="12" height="5" rx="1.5" className="wellheadBase"/>
           <line x1={head[0]} y1={head[1] - 4} x2={top[0]} y2={top[1]} className="pinStalk"/>
           <WellSymbol type={w.type} x={top[0]} y={top[1]} selected={sel} alert={alertOf(w)}/>
-          <text x={top[0]} y={top[1] - 20} textAnchor="middle" className="wellLabel">{w.name}</text>
-          {showFlow && flows?.arriving?.[w.id] > 0.005 && <text x={top[0]} y={top[1] - 34} textAnchor="middle" className="waterShare"
-            style={{fill: waterColor(0.35 + 0.65 * flows.arriving[w.id] / flows.maxArr)}}>{Math.round(flows.arriving[w.id] * 100)}% of injected water</text>}
           <title>{`${w.name} · depth ${fmt(depth(w), 0)} m${setDepth(w) ? '' : ' (assumed)'} · right-click for options`}</title>
+        </g>;
+      })}
+      {/* Labels last, so no pipe or well head is drawn over them. */}
+      {bores.map(({w, top}) => {
+        const L = wellLabels[w.id], sel = selected === w.id;
+        const lx = Math.max(L.x, Math.min(top[0], L.x + L.wd)), ly = Math.max(L.y, Math.min(top[1], L.y + L.ht));
+        const cx0 = L.x + L.wd - L.chipW - 3, cy0 = L.y + L.ht / 2;
+        return <g key={'l' + w.id} className={'wellNode wellTag' + (sel ? ' sel' : '')} onClick={e => { e.stopPropagation(); onSelect(w); }} onContextMenu={e => onMenu(e, w)}>
+          {L.moved && <line x1={top[0]} y1={top[1]} x2={lx} y2={ly} className="wellLeader"/>}
+          <rect x={L.x} y={L.y} width={L.wd} height={L.ht} rx={L.ht / 2} className="wellTagBg"/>
+          <text x={L.x + 9} y={cy0 + 4.2} className="wellTagName">{w.name}</text>
+          {L.pct && <>
+            <rect x={cx0} y={L.y + 3} width={L.chipW} height={L.ht - 6} rx={(L.ht - 6) / 2} fill={waterColor(0.55 + 0.45 * L.share / flows.maxArr)}/>
+            <path d={`M${cx0 + 10},${cy0 - 5}c2.4,3 3.6,4.6 3.6,6.2a3.6,3.6 0 0 1-7.2,0c0-1.6 1.2-3.2 3.6-6.2z`} fill="#fff" opacity=".9"/>
+            <text x={cx0 + 17} y={cy0 + 3.8} className="wellTagShare">{L.pct}</text>
+          </>}
+          <title>{L.pct ? `${w.name} receives ${L.pct} of the field's injected water (Deep-CRM history match)` : w.name}</title>
         </g>;
       })}
     </svg>

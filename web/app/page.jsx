@@ -36,6 +36,8 @@ const ICONS = {
   upload: <path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/>,
   close: <path d="M6 6l12 12M18 6 6 18"/>,
   more: <><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></>,
+  edit: <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3zM13.5 7.5l3 3"/>,
+  pin: <><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></>,
 };
 function Icon({name, size = 18}) {
   return <svg className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{ICONS[name]}</svg>;
@@ -157,7 +159,7 @@ function ContextControls({stacked}) {
     <div className="ctxGroup">
       <label className="ctxField"><span>Scenario</span><select value={scenario?.id || ''} onChange={e => e.target.value === '__new' ? setDialog('new') : set({scenario: e.target.value, run: null})}>
         {scenarios.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}{mode === 'edit' && <option value="__new">+ New scenario…</option>}</select></label>
-      {mode === 'edit' && scenario && <button className="ctxMore" aria-label="Scenario options" title="Rename or delete scenario" onClick={() => setDialog('edit')}><Icon name="more" size={16}/></button>}
+      {mode === 'edit' && scenario && <button className="ctxMore" aria-label="Scenario options" title="Rename or delete scenario" onClick={() => setDialog('edit')}><Icon name="edit" size={15}/></button>}
     </div>
     <label className="ctxField"><span>Active well</span><select value={wells.some(w => w.id === route.well) ? route.well : ''} onChange={e => set({well: e.target.value || null})}>
       <option value="">None</option>
@@ -272,6 +274,40 @@ function DemoDialog({onClose}) {
 }
 
 
+const hasAlert = w => w.results?.esp_risk?.status === 'alert' || w.results?.valve_risk?.status === 'alert';
+
+/** Inspector content while no well is selected: quick picks and the field at a glance. */
+function FieldOverview() {
+  const {wells, runs, field, schema, set, go} = useCtx();
+  const alerts = wells.filter(hasAlert);
+  const done = runs.filter(r => r.status === 'done').length, review = runs.filter(r => r.stale?.length).length;
+  const tiles = [
+    ['Producers', wells.filter(w => roleOf(schema, w) === 'producer').length],
+    ['Injectors', wells.filter(w => roleOf(schema, w) === 'injector').length],
+    ['Risk alerts', alerts.length, alerts.length ? 'alert' : ''],
+    ['Saved runs', runs.length, review ? 'warn' : ''],
+  ];
+  return <>
+    <div className="card emptyCard">
+      <div className="emptyHead"><span className="emptyIcon" aria-hidden="true"><Icon name="pin" size={18}/></span>
+        <div><b>No well selected</b><p>Pick a well to see its inputs, data quality and warnings.</p></div></div>
+      {wells.length > 0 && <div className="wellChips">{wells.map(w => <button key={w.id} className="wellChip" onClick={() => set({well: w.id})} title={schema.wellTypes[w.type].label}>
+        <i className={'dot ' + typeTone[w.type]}/>{w.name}{hasAlert(w) && <span className="alertDot" title="Risk alert"/>}</button>)}</div>}
+    </div>
+    <div className="card">
+      <div className="cardTitle">{field || 'Field'} at a glance</div>
+      <div className="glance">{tiles.map(([label, n, tone]) => <div key={label} className={tone}><strong>{n}</strong><small>{label}</small></div>)}</div>
+      {review > 0 && <p className="small">{review} run{review === 1 ? '' : 's'} need review: their inputs changed after they ran.</p>}
+      {!review && done > 0 && <p className="small">{done} completed run{done === 1 ? '' : 's'}, all current.</p>}
+    </div>
+    {runs.length > 0 && <div className="card">
+      <div className="cardTitle">Latest runs</div>
+      <ul className="recentRuns">{runs.slice(0, 4).map(r => <li key={r.id}><button className="runLink" onClick={() => go('results', null, {run: r.id})} title={r.name}>
+        <i className={'runDot ' + r.status}/><span className="runText"><span className="ellipsis">{r.name}</span><small>{r.kind_label} · {when(r.created_at)}</small></span></button></li>)}</ul>
+    </div>}
+  </>;
+}
+
 function Inspector() {
   const {well, schema, selection, select} = useCtx();
   const [quality, setQuality] = useState(null);
@@ -292,7 +328,7 @@ function Inspector() {
       {selection.text && <p>{selection.text}</p>}
       {selection.links && <div className="links">{selection.links.map(([label, fn]) => <button key={label} className="link small" onClick={fn}>{label} →</button>)}</div>}
     </div>}
-    {!well ? <div className="card emptyCard"><b>No well selected</b><p>Pick a well in the sidebar, on the map or in the Active well menu. Its inputs, data quality and warnings appear here.</p></div> : <>
+    {!well ? <FieldOverview/> : <>
       <div className="card">
         <div className="wellHead"><div><h3>{well.name}</h3><small>{well.code !== well.name ? `${well.code} · ` : ''}{well.field || 'No field'}</small></div>
           <span className={'tag ' + typeTone[well.type]}>{schema.wellTypes[well.type].label}</span></div>
